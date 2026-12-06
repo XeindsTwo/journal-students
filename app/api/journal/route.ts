@@ -10,7 +10,7 @@ const id = z.number().int().positive();
 const name = z.string().trim().min(1).max(200);
 const date = z.iso.date();
 const practiceNo=z.number().int().min(1).max(9999).nullable().optional();
-const editSchema=z.object({lesson_id:id,student_id:id,operation:z.enum(["add-grade","remove-grade","attendance","toggle-attendance","clear-grades","clear","overdue"]),grade:z.number().int().min(2).max(5).optional(),index:z.number().int().min(0).max(99).optional(),overdue:z.boolean().optional(),attendance:z.enum(["unknown","absent","late"]).optional()});
+const editSchema=z.object({lesson_id:id,student_id:id,operation:z.enum(["add-grade","remove-grade","attendance","toggle-attendance","clear-grades","clear","overdue","passed"]),grade:z.number().int().min(2).max(5).optional(),index:z.number().int().min(0).max(99).optional(),overdue:z.boolean().optional(),passed:z.boolean().optional(),attendance:z.enum(["unknown","absent","late"]).optional()});
 const schema = z.discriminatedUnion("action", [
  z.object({action:z.literal("mark-operations"),request_id:z.uuid(),operations:z.array(editSchema).min(1).max(1000)}),
  z.object({action:z.literal("group"),name,names:z.array(name).max(100),joined_on:date}),
@@ -20,7 +20,7 @@ const schema = z.discriminatedUnion("action", [
  z.object({action:z.literal("lesson"),journal_id:id,date,slot:z.number().int().min(1).max(12).nullable().optional(),assessment_type:z.enum(["grade","credit"]).optional(),practice_no:practiceNo,kind:z.enum(["lesson","test","independent","practice"]).default("lesson"),title:z.string().max(300)}),
  z.object({action:z.literal("lesson-update"),id,date,assessment_type:z.enum(["grade","credit"]).optional(),practice_no:practiceNo,slot:z.number().int().min(1).max(12).nullable(),title:z.string().max(300),description:z.string().max(20000),tags:z.array(z.string().trim().min(1).max(50)).max(20)}),
  z.object({action:z.literal("mark"),lesson_id:id,student_id:id,attendance:z.enum(["unknown","present","absent","late"]),grade:z.number().int().min(2).max(5).nullable()}),
- z.object({action:z.literal("mark-edit"),lesson_id:id,student_id:id,operation:z.enum(["add-grade","remove-grade","attendance","toggle-attendance","clear-grades","clear","overdue"]),grade:z.number().int().min(2).max(5).optional(),index:z.number().int().min(0).max(99).optional(),overdue:z.boolean().optional(),attendance:z.enum(["unknown","absent","late"]).optional()}),
+ z.object({action:z.literal("mark-edit"),lesson_id:id,student_id:id,operation:z.enum(["add-grade","remove-grade","attendance","toggle-attendance","clear-grades","clear","overdue","passed"]),grade:z.number().int().min(2).max(5).optional(),index:z.number().int().min(0).max(99).optional(),overdue:z.boolean().optional(),passed:z.boolean().optional(),attendance:z.enum(["unknown","absent","late"]).optional()}),
  z.object({action:z.literal("mark-batch"),lesson_id:id,rows:z.array(z.object({student_id:id,attendance:z.enum(["unknown","absent","late"]).optional(),grade:z.number().int().min(2).max(5).optional()})).min(1).max(500)}),
  z.object({action:z.literal("complete"),lesson_id:id}),
  z.object({action:z.literal("delete-lesson"),id})
@@ -33,7 +33,7 @@ export async function GET() {
  db.query("SELECT *, to_char(joined_on,'YYYY-MM-DD') AS joined_on, to_char(left_on,'YYYY-MM-DD') AS left_on FROM students ORDER BY name"),
  db.query("SELECT * FROM journals ORDER BY id"),
  db.query("SELECT *, to_char(date,'YYYY-MM-DD') AS date FROM lessons ORDER BY lessons.date,slot NULLS LAST,(kind<>'lesson'),id"),
- db.query("SELECT m.*,l.kind FROM marks m JOIN lessons l ON l.id=m.lesson_id")
+ db.query("SELECT m.*,l.kind,l.assessment_type FROM marks m JOIN lessons l ON l.id=m.lesson_id")
  ]);
  const numbers=new Map<number,number>();
  const entries=lessons.rows.map(row=>{
@@ -70,11 +70,11 @@ export async function POST(req:NextRequest) {
  const valid=await client.query("SELECT 1 FROM students s JOIN journals j ON s.group_id=j.group_id JOIN lessons l ON l.journal_id=j.id WHERE s.id=$1 AND l.id=$2 AND s.joined_on<=l.date AND (s.left_on IS NULL OR s.left_on>l.date)",[key.student_id,key.lesson_id]);
  if(!valid.rowCount)throw Error("Студент не входит в состав группы на дату пары");
  await client.query("INSERT INTO marks(lesson_id,student_id) VALUES($1,$2) ON CONFLICT DO NOTHING",[key.lesson_id,key.student_id]);
- const row=(await client.query("SELECT m.*,l.kind FROM marks m JOIN lessons l ON l.id=m.lesson_id WHERE m.lesson_id=$1 AND m.student_id=$2 FOR UPDATE OF m",[key.lesson_id,key.student_id])).rows[0];
+ const row=(await client.query("SELECT m.*,l.kind,l.assessment_type FROM marks m JOIN lessons l ON l.id=m.lesson_id WHERE m.lesson_id=$1 AND m.student_id=$2 FOR UPDATE OF m",[key.lesson_id,key.student_id])).rows[0];
  changed.set(key.lesson_id+":"+key.student_id,row);
  }
  for(const operation of p.operations){const key=operation.lesson_id+":"+operation.student_id;changed.set(key,applyMark(changed.get(key),operation));}
- for(const mark of changed.values())await client.query("UPDATE marks SET grades=$3,grade=$4,attendance=$5,overdue=$6 WHERE lesson_id=$1 AND student_id=$2",[mark.lesson_id,mark.student_id,mark.grades,mark.grade,mark.attendance,mark.overdue??false]);
+ for(const mark of changed.values())await client.query("UPDATE marks SET grades=$3,grade=$4,attendance=$5,overdue=$6,passed=$7 WHERE lesson_id=$1 AND student_id=$2",[mark.lesson_id,mark.student_id,mark.grades,mark.grade,mark.attendance,mark.overdue??false,mark.passed??false]);
  result={marks:[...changed.values()]};
  await client.query("INSERT INTO mutation_receipts(request_id,digest,response) VALUES($1,$2,$3)",[p.request_id,digest,JSON.stringify(result)]);
  break;
@@ -107,6 +107,7 @@ export async function POST(req:NextRequest) {
  await client.query("UPDATE lessons SET date=$2,slot=$3,title=$4,description=$5,tags=$6,practice_no=$7,assessment_type=$8 WHERE id=$1",[p.id,p.date,p.slot,record.kind==="independent"?record.title:p.title.trim(),p.description,[...new Set(p.tags)],record.kind==="practice"?p.practice_no:null,record.kind==="practice"?(p.assessment_type??record.assessment_type):"grade"]);break;
  }
  case "mark": {
+ if(p.grade!==null&&(await client.query("SELECT assessment_type FROM lessons WHERE id=$1",[p.lesson_id])).rows[0]?.assessment_type==="credit")throw Error("Для зачёта используйте галочку");
  const valid=await client.query("SELECT 1 FROM students s JOIN journals j ON s.group_id=j.group_id JOIN lessons l ON l.journal_id=j.id WHERE s.id=$1 AND l.id=$2 AND s.joined_on<=l.date AND (s.left_on IS NULL OR s.left_on>l.date)",[p.student_id,p.lesson_id]);
  if(!valid.rowCount) throw new Error("Студент не входит в состав группы на дату пары");
  await client.query("INSERT INTO marks(lesson_id,student_id,attendance,grade,grades) VALUES($1,$2,$3,$4,CASE WHEN $4::int IS NULL THEN '{}'::int[] ELSE ARRAY[$4::int] END) ON CONFLICT(lesson_id,student_id) DO UPDATE SET attendance=$3,grade=$4,grades=EXCLUDED.grades",[p.lesson_id,p.student_id,p.attendance,p.grade]);break;
@@ -116,14 +117,15 @@ export async function POST(req:NextRequest) {
  const valid=await client.query("SELECT 1 FROM students s JOIN journals j ON s.group_id=j.group_id JOIN lessons l ON l.journal_id=j.id WHERE s.id=$1 AND l.id=$2 AND s.joined_on<=l.date AND (s.left_on IS NULL OR s.left_on>l.date)",[p.student_id,p.lesson_id]);
  if(!valid.rowCount)throw new Error("Студент не входит в состав группы на дату пары");
  await client.query("INSERT INTO marks(lesson_id,student_id) VALUES($1,$2) ON CONFLICT DO NOTHING",[p.lesson_id,p.student_id]);
- const row=(await client.query("SELECT m.*,l.kind FROM marks m JOIN lessons l ON l.id=m.lesson_id WHERE m.lesson_id=$1 AND m.student_id=$2 FOR UPDATE OF m",[p.lesson_id,p.student_id])).rows[0];
+ const row=(await client.query("SELECT m.*,l.kind,l.assessment_type FROM marks m JOIN lessons l ON l.id=m.lesson_id WHERE m.lesson_id=$1 AND m.student_id=$2 FOR UPDATE OF m",[p.lesson_id,p.student_id])).rows[0];
  const updated=applyMark(row,p);
- await client.query("UPDATE marks SET grades=$3,grade=$4,attendance=$5,overdue=$6 WHERE lesson_id=$1 AND student_id=$2",[p.lesson_id,p.student_id,updated.grades,updated.grade,updated.attendance,updated.overdue??false]);
+ await client.query("UPDATE marks SET grades=$3,grade=$4,attendance=$5,overdue=$6,passed=$7 WHERE lesson_id=$1 AND student_id=$2",[p.lesson_id,p.student_id,updated.grades,updated.grade,updated.attendance,updated.overdue??false,updated.passed??false]);
  break;
  }
 
  case "mark-batch": {
- const kind=(await client.query("SELECT kind FROM lessons WHERE id=$1",[p.lesson_id])).rows[0]?.kind;
+ const entry=(await client.query("SELECT kind,assessment_type FROM lessons WHERE id=$1",[p.lesson_id])).rows[0];const kind=entry?.kind;
+ if(entry?.assessment_type==="credit"&&p.rows.some(row=>row.grade!==undefined))throw Error("Для зачёта используйте галочку");
  const ids=p.rows.map(row=>row.student_id);
  if(new Set(ids).size!==ids.length)throw new Error("Студент повторяется в списке");
  if(p.rows.some(row=>row.attendance===undefined&&row.grade===undefined))throw new Error("Есть пустая строка изменений");

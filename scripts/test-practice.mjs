@@ -32,6 +32,12 @@ try{
  await post({action:'mark-batch',lesson_id:id,rows:[{student_id:student,grade:4}]});
  await post({action:'lesson-update',id,date:payload.date,slot:2,practice_no:6,assessment_type:'credit',title:'Классы',description:'',tags:[]});
  data=await state();assert.deepEqual(data.lessons.filter(l=>l.journal_id===journal).map(l=>l.id),[one,two,id,three]);assert.equal(data.lessons.find(l=>l.id===id).slot,2);assert.equal(data.lessons.find(l=>l.id===id).practice_no,6);assert.equal(data.lessons.find(l=>l.id===id).assessment_type,'credit');assert.deepEqual(data.marks.find(m=>m.lesson_id===id).grades,[4]);assert.equal(data.marks.find(m=>m.lesson_id===id).overdue,true);
+ await batch([op('passed',{passed:true})]);
+ data=await state();assert.equal(data.marks.find(m=>m.lesson_id===id).passed,true);assert.deepEqual(data.marks.find(m=>m.lesson_id===id).grades,[4]);
+ await batch([op('add-grade',{grade:5})],400);
+ await post({action:'mark-batch',lesson_id:id,rows:[{student_id:student,grade:5}]},400);
+ await assert.rejects(db.query('UPDATE marks SET grades=ARRAY[5],grade=5 WHERE lesson_id=$1',[id]),{code:'23514'});
+ const unchecked=await batch([op('passed',{passed:false})]);assert.equal(unchecked.marks[0].passed,false);
  await batch([op('overdue',{overdue:false})]);
  const cleared=await batch([op('clear',{})]);assert.equal(cleared.marks[0].overdue,false);assert.equal(cleared.marks[0].attendance,'unknown');assert.deepEqual(cleared.marks[0].grades,[]);
  console.log('Practice: numbering, duplicate prevention, final grade replacement, independent absence and overdue flags, editing and clearing passed.');

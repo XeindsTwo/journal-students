@@ -260,3 +260,17 @@ tbody tr:hover td{background:#fefefe}
 }
 
 .journal-table th.practice-column,.grade-sheet thead th.practice-column{background:#e9f4fc}.journal-table td.practice-column,.lesson-card.practice-entry{background:#f2f8fd}.practice-icon,.practice-entry-label{color:#39749a}.practice-entry-label{display:flex;align-items:center;gap:6px}.practice-entry .date-tile{background:#e9f4fc;color:#39749a}.overdue-badge{background:#fff2da;color:#85520b}
+
+/* Explicit columns keep deadline labels readable at tablet widths. */
+.quick-fill-table th:first-child,.quick-fill-table th:nth-child(2),.quick-fill-table th:nth-child(3),.quick-fill-table th:last-child{width:auto}
+.quick-fill-table .quick-student-col{width:48%}
+.quick-fill-table .quick-attendance-col{width:54px}
+.quick-fill-table .quick-overdue-col{width:116px}
+.quick-fill-table.quick-fill-practice{min-width:660px}
+.quick-fill-table th{white-space:nowrap}
+.quick-check.credit{color:#16845c}
+.journal-month-switch{flex:0 0 210px;min-width:180px}
+.journal-subject-switch{flex-wrap:wrap}
+@media(max-width:700px){.journal-month-switch{flex-basis:100%}}
+
+.quick-check.credit{--mark-bg:#e8f7ef;--mark-fg:#16845c}
