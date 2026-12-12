@@ -274,3 +274,7 @@ tbody tr:hover td{background:#fefefe}
 @media(max-width:700px){.journal-month-switch{flex-basis:100%}}
 
 .quick-check.credit{--mark-bg:#e8f7ef;--mark-fg:#16845c}
+
+.journal-grid tr[data-current-row=true]>td,.journal-grid td[data-current-column=true]{background-image:linear-gradient(#3da9fc0c,#3da9fc0c)}
+.journal-grid tr[data-current-row=true]>td[data-current-column=true]{background-image:linear-gradient(#3da9fc1c,#3da9fc1c)}
+.debts-view{flex:1;min-height:0;overflow:auto;padding:20px 28px}.debts-controls{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:20px}.debts-controls p{color:var(--paragraph);font-size:14px}.debt-student{border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:14px}.debt-student h3{font-size:18px;margin:0 0 12px}.debt-student h3>span{font-size:14px;color:var(--paragraph)}.debt-student>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px}.debt-work{display:flex;flex-direction:column;gap:5px;padding:12px;border-radius:8px;background:var(--surface);color:var(--headline);text-decoration:none}.debt-work small{color:var(--paragraph);font-size:14px}.tabs{overflow-x:auto;flex-shrink:1}.tabs button{white-space:nowrap;flex-shrink:0}@media(max-width:700px){.debts-view{padding:14px}.debt-student>div{grid-template-columns:1fr}}
