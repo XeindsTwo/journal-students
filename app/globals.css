@@ -284,13 +284,11 @@ tbody tr:hover td{background:#fefefe}
 .debt-work small{margin-top:auto;padding-top:6px}
 .debt-work{overflow-wrap:anywhere}
 .grade-sheet tbody td:not(.sheet-number){padding:0}
-.grade-sheet .mark-cell{min-width:0;height:24px;padding:1px 4px;gap:3px;scroll-margin:36px 0 0 210px}
+.grade-sheet .mark-cell{min-width:0;min-height:0;font:inherit;height:calc(1.25em + 4px);flex-wrap:nowrap;padding:0 4px;gap:3px;scroll-margin:36px 0 0 210px}
 .grade-sheet .mark-badge{height:20px;min-width:17px;padding:0 3px;border-radius:4px}
 .grade-sheet .unknown-dot{visibility:hidden}
 .grade-sheet .mark-cell:focus-visible{background:#3da9fc17}
 .journal-table th.checkpoint-column,.grade-sheet thead th.checkpoint-column{background:#c9eddc;color:#185f48}
-.journal-table td.checkpoint-column,.grade-sheet td.checkpoint-column{background-color:#eaf9f1}
-.grade-sheet td.checkpoint-column.sheet-alert{background-color:#dff3e8}
 .grade-sheet thead th.checkpoint-column{min-width:86px}
 .journal-table .checkpoint-column .lesson-column-heading{min-width:152px}
 .checkpoint-column .quick-column-button{color:#408868}
