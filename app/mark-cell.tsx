@@ -21,14 +21,14 @@ export function MarkCell({checkpoint=false,credit=false,practice=false,independe
  function items(){
  const {Item,Separator}=ContextMenu;
  return <>
- {credit?<ContextMenu.CheckboxItem className="mark-menu-item" disabled={disabled} checked={mark?.passed??false} onCheckedChange={passed=>onEdit({operation:"passed",passed})}><span className="mark-indicator grade-5"><Check size={16}/></span>Зачёт{mark?.passed&&<Check size={16} className="menu-check"/>}</ContextMenu.CheckboxItem>:choices.map(({value,Icon})=><Item key={value} className="mark-menu-item" disabled={disabled||(!isTest&&grades.length>=(independent?2:100))} onSelect={()=>onEdit({operation:"add-grade",grade:value})}><span className={`mark-indicator grade-${value}`}><Icon size={16}/></span>Поставить {value}</Item>)}
+ {credit?<ContextMenu.CheckboxItem className="mark-menu-item" disabled={disabled} checked={mark?.passed??false} onCheckedChange={passed=>onEdit({operation:"passed",passed})}><span className="mark-indicator grade-5"><Check size={16}/></span>Зачёт{mark?.passed&&<Check size={16} className="menu-check"/>}</ContextMenu.CheckboxItem>:choices.map(({value,Icon})=><Item key={value} className="mark-menu-item" disabled={disabled||(!isTest&&!(independent&&grades[0]===2)&&grades.length>=(independent?2:100))} onSelect={()=>onEdit({operation:"add-grade",grade:value})}><span className={`mark-indicator grade-${value}`}><Icon size={16}/></span>Поставить {value}</Item>)}
  <Separator className="menu-separator"/>
  <Item className="mark-menu-item" disabled={disabled} onSelect={()=>onEdit({operation:"toggle-attendance",attendance:"absent"})}><span className="mark-indicator absent"><UserX size={16}/></span>{checkpoint?(attendance==="absent"?"Убрать Н/А":"Не аттестован"):attendance==="absent"?"Убрать Н":practice?"Не был на старте (Н)":independent?"Не был (Н)":"Поставить Н"}{attendance==="absent"&&<Check size={16} className="menu-check"/>}</Item>
  {practice&&<Item className="mark-menu-item" disabled={disabled} onSelect={()=>onEdit({operation:"overdue",overdue:!mark?.overdue})}><span className="mark-indicator overdue-badge"><CalendarX size={16}/></span>{mark?.overdue?"Снять отметку о просрочке":"Не сдал в срок"}</Item>}
  {!isTest&&!independent&&<Item className="mark-menu-item" disabled={disabled} onSelect={()=>onEdit({operation:"toggle-attendance",attendance:"late"})}><span className="mark-indicator late"><Clock size={16}/></span>{attendance==="late"?"Убрать О":"Поставить О"}{attendance==="late"&&<Check size={16} className="menu-check"/>}</Item>}
- {grades.length>0&&<><Separator className="menu-separator"/>{grades.map((grade,index)=><Item key={index} className="mark-menu-item" disabled={disabled} onSelect={()=>onEdit({operation:"remove-grade",grade,index})}><span className={`mark-badge grade-${grade}`}>{grade}</span>{isTest?"Убрать оценку":"Убрать оценку №"+(index+1)}<X size={15} className="menu-check"/></Item>)}</>}
+ {grades.length>0&&<><Separator className="menu-separator"/>{grades.map((grade,index)=><Item key={index} className="mark-menu-item" disabled={disabled} onSelect={()=>onEdit({operation:"remove-grade",grade,index})}><span className={`mark-badge grade-${grade}`}>{grade}</span>{isTest&&grades.length===1?"Убрать оценку":"Убрать оценку №"+(index+1)}<X size={15} className="menu-check"/></Item>)}</>}
  <Separator className="menu-separator"/>
- {!credit&&<Item className="mark-menu-item" disabled={disabled||grades.length===0} onSelect={()=>onEdit({operation:"clear-grades"})}><Eraser size={16}/>{isTest?"Убрать оценку":"Убрать все оценки"}</Item>}
+ {!credit&&<Item className="mark-menu-item" disabled={disabled||grades.length===0} onSelect={()=>onEdit({operation:"clear-grades"})}><Eraser size={16}/>{isTest&&grades.length===1?"Убрать оценку":"Убрать все оценки"}</Item>}
  <Item className="mark-menu-item" disabled={disabled||!(independent?["absent"]:["absent","late"]).includes(attendance)} onSelect={()=>onEdit({operation:"attendance",attendance:"unknown"})}><Eraser size={16}/>{checkpoint?"Убрать Н/А":(isTest||independent)?"Убрать Н":"Убрать Н / О"}</Item>
  <Item className="mark-menu-item" disabled={disabled} onSelect={()=>onEdit({operation:"clear"})}><Eraser size={16}/>Очистить ячейку</Item>
  </>;
@@ -41,7 +41,6 @@ export function MarkCell({checkpoint=false,credit=false,practice=false,independe
  {practice&&mark?.overdue&&<span className="mark-badge overdue-badge" title="Не сдал в срок">!</span>}
  {credit&&mark?.passed&&<span className="mark-badge grade-5" aria-label="Зачёт"><Check size={16}/></span>}
  {grades.map((grade,index)=><span key={index} className={`mark-badge grade-${grade}`}>{grade}</span>)}
- {grades.length===0&&!(credit&&mark?.passed)&&!mark?.overdue&&!["absent","late"].includes(attendance)&&<span className="unknown-dot">·</span>}
  </button></ContextMenu.Trigger>
  <ContextMenu.Portal><ContextMenu.Content className="mark-menu context-mark-menu" collisionPadding={12} sticky="always" avoidCollisions>{items()}</ContextMenu.Content></ContextMenu.Portal>
  </ContextMenu.Root>;

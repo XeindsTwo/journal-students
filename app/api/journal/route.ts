@@ -33,7 +33,7 @@ export async function GET() {
  db.query("SELECT *, to_char(joined_on,'YYYY-MM-DD') AS joined_on, to_char(left_on,'YYYY-MM-DD') AS left_on FROM students ORDER BY name"),
  db.query("SELECT * FROM journals ORDER BY id"),
  db.query("SELECT *, to_char(date,'YYYY-MM-DD') AS date FROM lessons ORDER BY lessons.date,slot NULLS LAST,(kind<>'lesson'),id"),
- db.query("SELECT m.*,l.kind,l.assessment_type FROM marks m JOIN lessons l ON l.id=m.lesson_id")
+ db.query("SELECT m.*,l.kind,l.assessment_type,'Рубежный контроль'=ANY(l.tags) AS checkpoint FROM marks m JOIN lessons l ON l.id=m.lesson_id")
  ]);
  const numbers=new Map<number,number>();
  const entries=lessons.rows.map(row=>{
@@ -70,7 +70,7 @@ export async function POST(req:NextRequest) {
  const valid=await client.query("SELECT 1 FROM students s JOIN journals j ON s.group_id=j.group_id JOIN lessons l ON l.journal_id=j.id WHERE s.id=$1 AND l.id=$2 AND s.joined_on<=l.date AND (s.left_on IS NULL OR s.left_on>l.date)",[key.student_id,key.lesson_id]);
  if(!valid.rowCount)throw Error("Студент не входит в состав группы на дату пары");
  await client.query("INSERT INTO marks(lesson_id,student_id) VALUES($1,$2) ON CONFLICT DO NOTHING",[key.lesson_id,key.student_id]);
- const row=(await client.query("SELECT m.*,l.kind,l.assessment_type FROM marks m JOIN lessons l ON l.id=m.lesson_id WHERE m.lesson_id=$1 AND m.student_id=$2 FOR UPDATE OF m",[key.lesson_id,key.student_id])).rows[0];
+ const row=(await client.query("SELECT m.*,l.kind,l.assessment_type,'Рубежный контроль'=ANY(l.tags) AS checkpoint FROM marks m JOIN lessons l ON l.id=m.lesson_id WHERE m.lesson_id=$1 AND m.student_id=$2 FOR UPDATE OF m",[key.lesson_id,key.student_id])).rows[0];
  changed.set(key.lesson_id+":"+key.student_id,row);
  }
  for(const operation of p.operations){const key=operation.lesson_id+":"+operation.student_id;changed.set(key,applyMark(changed.get(key),operation));}
@@ -110,21 +110,21 @@ export async function POST(req:NextRequest) {
  if(p.grade!==null&&(await client.query("SELECT assessment_type FROM lessons WHERE id=$1",[p.lesson_id])).rows[0]?.assessment_type==="credit")throw Error("Для зачёта используйте галочку");
  const valid=await client.query("SELECT 1 FROM students s JOIN journals j ON s.group_id=j.group_id JOIN lessons l ON l.journal_id=j.id WHERE s.id=$1 AND l.id=$2 AND s.joined_on<=l.date AND (s.left_on IS NULL OR s.left_on>l.date)",[p.student_id,p.lesson_id]);
  if(!valid.rowCount) throw new Error("Студент не входит в состав группы на дату пары");
- await client.query("INSERT INTO marks(lesson_id,student_id,attendance,grade,grades) VALUES($1,$2,$3,$4,CASE WHEN $4::int IS NULL THEN '{}'::int[] ELSE ARRAY[$4::int] END) ON CONFLICT(lesson_id,student_id) DO UPDATE SET attendance=$3,grade=$4,grades=EXCLUDED.grades",[p.lesson_id,p.student_id,p.attendance,p.grade]);break;
+ await client.query("INSERT INTO marks(lesson_id,student_id,attendance,grade,grades) VALUES($1,$2,$3,$4,CASE WHEN $4::int IS NULL THEN '{}'::int[] ELSE ARRAY[$4::int] END) ON CONFLICT(lesson_id,student_id) DO UPDATE SET attendance=$3,grade=$4,grades=CASE WHEN marks.grades[1]=2 AND $4::int>2 AND EXISTS(SELECT 1 FROM lessons WHERE id=$1 AND kind IN ('test','practice','independent') AND NOT ('Рубежный контроль'=ANY(tags))) THEN ARRAY[2,$4::int] ELSE EXCLUDED.grades END",[p.lesson_id,p.student_id,p.attendance,p.grade]);break;
  }
 
  case "mark-edit": {
  const valid=await client.query("SELECT 1 FROM students s JOIN journals j ON s.group_id=j.group_id JOIN lessons l ON l.journal_id=j.id WHERE s.id=$1 AND l.id=$2 AND s.joined_on<=l.date AND (s.left_on IS NULL OR s.left_on>l.date)",[p.student_id,p.lesson_id]);
  if(!valid.rowCount)throw new Error("Студент не входит в состав группы на дату пары");
  await client.query("INSERT INTO marks(lesson_id,student_id) VALUES($1,$2) ON CONFLICT DO NOTHING",[p.lesson_id,p.student_id]);
- const row=(await client.query("SELECT m.*,l.kind,l.assessment_type FROM marks m JOIN lessons l ON l.id=m.lesson_id WHERE m.lesson_id=$1 AND m.student_id=$2 FOR UPDATE OF m",[p.lesson_id,p.student_id])).rows[0];
+ const row=(await client.query("SELECT m.*,l.kind,l.assessment_type,'Рубежный контроль'=ANY(l.tags) AS checkpoint FROM marks m JOIN lessons l ON l.id=m.lesson_id WHERE m.lesson_id=$1 AND m.student_id=$2 FOR UPDATE OF m",[p.lesson_id,p.student_id])).rows[0];
  const updated=applyMark(row,p);
  await client.query("UPDATE marks SET grades=$3,grade=$4,attendance=$5,overdue=$6,passed=$7 WHERE lesson_id=$1 AND student_id=$2",[p.lesson_id,p.student_id,updated.grades,updated.grade,updated.attendance,updated.overdue??false,updated.passed??false]);
  break;
  }
 
  case "mark-batch": {
- const entry=(await client.query("SELECT kind,assessment_type FROM lessons WHERE id=$1",[p.lesson_id])).rows[0];const kind=entry?.kind;
+ const entry=(await client.query("SELECT kind,assessment_type,tags FROM lessons WHERE id=$1",[p.lesson_id])).rows[0];const kind=entry?.kind;
  if(entry?.assessment_type==="credit"&&p.rows.some(row=>row.grade!==undefined))throw Error("Для зачёта используйте галочку");
  const ids=p.rows.map(row=>row.student_id);
  if(new Set(ids).size!==ids.length)throw new Error("Студент повторяется в списке");
@@ -132,7 +132,7 @@ export async function POST(req:NextRequest) {
  const valid=await client.query("SELECT s.id FROM students s JOIN journals j ON s.group_id=j.group_id JOIN lessons l ON l.journal_id=j.id WHERE s.id=ANY($1::int[]) AND l.id=$2 AND s.joined_on<=l.date AND (s.left_on IS NULL OR s.left_on>l.date)",[ids,p.lesson_id]);
  if(valid.rowCount!==ids.length)throw new Error("Состав группы изменился. Обновите список студентов");
  for(const row of [...p.rows].sort((a,b)=>a.student_id-b.student_id)){
- await client.query("INSERT INTO marks(lesson_id,student_id,attendance,grade,grades) VALUES($1,$2,COALESCE($3::text,'unknown'),$4::int,CASE WHEN $4::int IS NULL THEN '{}'::int[] ELSE ARRAY[$4::int] END) ON CONFLICT(lesson_id,student_id) DO UPDATE SET attendance=COALESCE($3::text,marks.attendance),grade=COALESCE($4::int,marks.grade),grades=CASE WHEN $4::int IS NULL THEN marks.grades ELSE CASE WHEN $5::boolean THEN ARRAY[$4::int] ELSE array_append(marks.grades,$4::int) END END",[p.lesson_id,row.student_id,row.attendance??null,row.grade??null,kind==="test"||kind==="practice"]);
+ await client.query("INSERT INTO marks(lesson_id,student_id,attendance,grade,grades) VALUES($1,$2,COALESCE($3::text,'unknown'),$4::int,CASE WHEN $4::int IS NULL THEN '{}'::int[] ELSE ARRAY[$4::int] END) ON CONFLICT(lesson_id,student_id) DO UPDATE SET attendance=COALESCE($3::text,marks.attendance),grade=COALESCE($4::int,marks.grade),grades=CASE WHEN $4::int IS NULL THEN marks.grades WHEN $6::boolean AND marks.grades[1]=2 AND $4::int>2 THEN ARRAY[2,$4::int] WHEN $6::boolean AND marks.grades[1]=2 THEN ARRAY[2] ELSE CASE WHEN $5::boolean THEN ARRAY[$4::int] ELSE array_append(marks.grades,$4::int) END END",[p.lesson_id,row.student_id,row.attendance??null,row.grade??null,kind==="test"||kind==="practice",kind!=="lesson"&&!entry.tags.includes("Рубежный контроль")]);
  }
  result={updated:p.rows.length};
  break;

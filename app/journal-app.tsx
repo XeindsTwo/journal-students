@@ -35,10 +35,11 @@ export default function JournalApp({activeJournalId}:{activeJournalId?:number}){
  const reduced=useReducedMotion();
  const markSync=useMarkSync();
  const kinds=useRef(new Map<number,string>());
+ const checkpoints=useRef(new Set<number>());
  const assessmentTypes=useRef(new Map<number,string>());
  const [monthChoice,setMonthChoice]=useState<{journal:number;value:string}|null>(null);
  const [entryKind,setEntryKind]=useState<EntryKind>("lesson");
- const editMark=useCallback((lesson_id:number,student_id:number,edit:MarkEdit)=>{const message=markQueue.enqueue({lesson_id,student_id,...edit,assessment_type:assessmentTypes.current.get(lesson_id)??"grade",kind:kinds.current.get(lesson_id)??"lesson"});if(message)setError(message);return Promise.resolve();},[]);
+ const editMark=useCallback((lesson_id:number,student_id:number,edit:MarkEdit)=>{const message=markQueue.enqueue({lesson_id,student_id,...edit,checkpoint:checkpoints.current.has(lesson_id),assessment_type:assessmentTypes.current.get(lesson_id)??"grade",kind:kinds.current.get(lesson_id)??"lesson"});if(message)setError(message);return Promise.resolve();},[]);
  const router=useRouter();
  const mutationQueue=useRef<Promise<unknown>>(Promise.resolve());
  const pendingMutations=useRef(0);
@@ -71,7 +72,7 @@ export default function JournalApp({activeJournalId}:{activeJournalId?:number}){
  }
  const [editingStudent,setEditingStudent]=useState<Student|null>(null);
  const [quickLessonId,setQuickLessonId]=useState<number|null>(null);
- async function reload(){const revision=markQueue.revision;const r=await fetch("/api/journal",{cache:"no-store"});const d=await r.json();if(!r.ok){if(r.status===401)throw new Error("Сессия завершена. Войди в журнал снова.");setConnected(false);throw new Error(d.error);}setConnected(true);assessmentTypes.current=new Map(d.lessons.map((l:Lesson)=>[l.id,l.assessment_type??"grade"]));kinds.current=new Map(d.lessons.map((l:Lesson)=>[l.id,l.kind]));if(markQueue.revision===revision)markQueue.hydrate(d.marks);setData(d);return d as Data;}
+ async function reload(){const revision=markQueue.revision;const r=await fetch("/api/journal",{cache:"no-store"});const d=await r.json();if(!r.ok){if(r.status===401)throw new Error("Сессия завершена. Войди в журнал снова.");setConnected(false);throw new Error(d.error);}setConnected(true);checkpoints.current=new Set(d.lessons.filter((l:Lesson)=>l.tags.includes("Рубежный контроль")).map((l:Lesson)=>l.id));assessmentTypes.current=new Map(d.lessons.map((l:Lesson)=>[l.id,l.assessment_type??"grade"]));kinds.current=new Map(d.lessons.map((l:Lesson)=>[l.id,l.kind]));if(markQueue.revision===revision)markQueue.hydrate(d.marks);setData(d);return d as Data;}
  useEffect(()=>{reload().catch(e=>setError(e.message)).finally(()=>setLoading(false));},[]);
  const journal=activeJournalId===undefined?undefined:data.journals.find(j=>j.id===activeJournalId);
  const group=activeJournalId!==undefined?data.groups.find(g=>g.id===journal?.group_id):(data.groups.find(g=>g.id===groupId)??data.groups[0]);

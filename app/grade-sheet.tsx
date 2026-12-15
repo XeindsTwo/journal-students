@@ -25,7 +25,7 @@ export function GradeSheet({lessons,students,marks,onEditMark}:{onEditMark:(less
      const mark=cells.get(work.id+":"+student.id), grades=work.assessment_type==="credit"?(mark?.passed?["✓"]:[]):mark?.grades??(mark?.grade?[mark.grade]:[]);
      const absent=mark?.attendance==="absent", active=activeOn(student,work.date);
      const checkpoint=work.tags.includes("Рубежный контроль");
-     const alert=active&&(absent||(work.assessment_type!=="credit"&&(mark?.grades??[]).includes(2)));
+     const alert=active&&(absent||(work.assessment_type!=="credit"&&mark?.grades?.at(-1)===2));
      const result=[...(absent?[checkpoint?"Н/А":"Н"]:[]),...grades,...(mark?.overdue?["просрочка"]:[])].join(", ");
      return <td key={work.id} className={[checkpoint?"checkpoint-column":"",alert?"sheet-alert":""].join(" ")} title={active&&mark?.overdue?"Не сдал в срок":undefined}>
       {active?<MarkCell mark={mark} disabled={false} practice={work.kind==="practice"} independent={work.kind==="independent"}
